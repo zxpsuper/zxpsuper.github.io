@@ -6,18 +6,22 @@
 |------|------|
 | `npm run docs:dev` | 启动开发服务器 (localhost:8080) |
 | `npm run docs:build` | 构建预生成搜索索引 + VuePress 构建 |
-| `npm run deploy` | **不可用** — publish.js 文件已删除，构建产物由 GitHub Actions 自动部署 |
+| `npm run deploy` | **失效** — `package.json` 里仍写着 `node publish.js`，但该文件已删除，执行只会报 `Cannot find module`；部署由 GitHub Actions 自动完成 |
 
 ## 架构要点
 
 - **VuePress 1.x** + **@vuepress/theme-blog 2.3.3**（本地副本在 `theme-blog/`，**不是** npm 安装）。配置通过 `docs/.vuepress/config.js` 中 `theme: require.resolve('../../theme-blog')` 加载。
 - **博客文章**：`docs/_posts/YYYY-MM-DD-title.md`，必须包含 `title` / `date` / `tags`，可选 `author` / `location` / `summary`。
-- **摘要优先级**：`frontmatter.summary` > 自动生成的 `page.summary`。自动摘要在 `theme-blog/index.js:138-156` 的 `extendPageData` 中生成（对 strippedContent 取前 200 字符 + "..."）。
+- **摘要优先级**：`frontmatter.summary` > 自动生成的 `page.summary`。自动摘要在 `theme-blog/index.js:137-155` 的 `extendPageData` 中生成（对 strippedContent 取前 `summaryLength`（默认 200）字符 + " ..."）；存在 `frontmatter.summary` 时还会同时覆盖 `frontmatter.description`（列表与 SEO 读的是这个字段）。
 - **Element UI**：静态导入（`enhanceApp.js` 中 `import ElementUI` + `Vue.use`）。不要用动态 `import()` — 会导致竞态错误。
 - **自定义组件**：`comment.vue`（Giscus 评论）、`tongji.vue`（统计）、`element-ui.js`（UMD 打包文件，单行）。
 - **Utils/lunar.js**：1237 行农历工具库，ES module 导出 `getCalendarData`。内部 `calendar()` 函数使用 `target` 对象而非 `this`（ES module 严格模式下 `this` 为 `undefined`）。
 - **搜索索引**：构建前运行 `scripts/generate-search-index.js` 生成 `docs/.vuepress/public/search.json`，不是 VuePress 原生搜索。
 - **样式**：`docs/.vuepress/styles/index.styl`（Stylus），字体 LXGW WenKai Screen R。
+- **主题字体**：`theme-blog/index.js` 注册 `alias.fonts` → `theme-blog/fonts/`（woff2 在主题内，不在 `public/`）；`docs/.vuepress/config.js` 顶部有一行 `console.log(path.resolve(__dirname, 'fonts'))`，只是调试噪音。
+- **页面级工具库**：`docs/.vuepress/utils/index.js` 导出 `selectSingleFile` / `getBlobURL` / `downloadImageByUrl` 等，供文章内联 `<script>` 使用（示例 `2024-8-13-video_image_text.md`）；`html2canvas` 只有 `2024-10-23-etf.md` 用。
+- **搜索链路**：`theme-blog/components/Search.vue:108` 前端 `fetch('/search.json')`；索引路径由**文件名**解析成 `/YYYY/MM/DD/slug/`，正文截到 `<!-- more -->` 之前、取前 500 字。改文件名会同时影响页面 URL 和搜索跳转。
+- **插件与产物**：`docs/.vuepress/config.js:156` 挂 `vuepress-plugin-sitemap`，theme-blog 自带 feed（只收 `/_posts/` 页）。构建产出 `dist/sitemap.xml`（约 61 条）、`dist/rss.xml`；`docs/.vuepress/public/search.json` 是**提交进仓库**的生成物，重新构建后内容幂等。
 
 ## 文章图片查看器
 
@@ -33,6 +37,13 @@
   - 双击图片在 1× / 2× 切换
 - **样式**：`.bp-image-viewer*` 系列类集中写在 `docs/.vuepress/styles/index.styl` 末尾；打开时通过 `body.bp-viewer-open` class 锁滚动。
 - **历史变更**：早期依赖 `@vuepress/medium-zoom` 插件，但默认 selector（`.theme-default-content :not(a) > img`）不匹配本主题的 `.bp-post-content` 容器，导致点击无反应；且 medium-zoom 本身不支持画廊模式。已在 `theme-blog/index.js` 移除该插件。
+
+## 静态资源与独立页面
+
+- `docs/.vuepress/public/` 下的文件原样进产物，不走主题和路由：改 `activities/` 或其 JSON 不需要重新 build。
+- `public/activities/`（`index.html` + `js/` + `styles/`）是一套手写原生页面，读取 `activities.json` / `activities2.json`；另有 `pay.html`、`config.json`、`ads.txt`、`favicon.ico`。
+- `public/.nojekyll` 必须保留：CI 以 `CLEAN: true` 部署到 `gh-pages`，缺了它下划线开头的路径会被 GitHub Pages 的 Jekyll 处理掉。
+- `docs/page/1.md` 只有 `permalink: /page/1/`，是导航「文章」的落点，勿删。
 
 ## CI / 部署
 
@@ -51,9 +62,11 @@
 ## 注意事项
 
 - 构建日志中的 `[]` 空数组行是 **无害**的（来自 lunar.js 中调试输出）。
+- 同样无害的日志：`[BABEL] deoptimised the styling of element-ui.js`、`Browserslist: caniuse-lite is outdated`、`warning Override existing page /`。
+- 本地完整构建约 7 分钟（client / server 各编译约 2.5 分钟）；Node 24 实测可用，CI 仍锁 Node 14，升级 `vuepress` 前先本地跑通。
 - `element-ui.js` 是经过 **UMD 打包的单行文件**，不要格式化或编辑，替换需重新打包。
 - 暂无可用的 lint / typecheck 命令，无测试框架。
-- `docs/_posts/` 下当前 34 篇文章，每篇都有 `frontmatter.summary`（作者口吻短文案，手动生成）。其中 30 篇由 `scripts/generate-summary.js` 批量注入，剩下 4 篇（`2024-5-29-the_moon.md` 等）以及所有新文章都是手写。
+- `docs/_posts/` 下当前 35 篇文章，每篇都有 `frontmatter.summary`（作者口吻短文案，手动生成）。其中 30 篇由 `scripts/generate-summary.js` 批量注入，剩下 4 篇（`2024-5-29-the_moon.md` 等）以及所有新文章都是手写。
 - 导航链接：首页 `/`，文章列表 `/page/1/`，标签 `/tag/`，时间线 `/archives`。
 - 修改 `theme-blog/`、`docs/.vuepress/config.js` 等主题相关文件后必须跑一次 `npm run docs:build` 验证。
 - Giscus 评论 (`docs/.vuepress/components/comment.vue`) 的 `data-repo` / `data-repo-id` / `data-category-id` **硬编码** 指向 `zxpsuper/zxpsuper.github.io`。Fork 此仓库后必须在该文件里替换为自己的 repo 与 Giscus 配置。
@@ -90,9 +103,9 @@ summary: "一句话引子……"
 
 引子段，1–3 段，铺垫背景或吐槽。
 
-<!-- more -->          ← 必加：列表页摘要截断点
+<!-- more -->          ← 老文章约定：列表页摘要截断点（2026 年后的新文章多省略）
 
-<tongji/>              ← 必加：统计组件
+<tongji/>              ← 统计组件
 
 ## 章节 1
 
@@ -102,7 +115,7 @@ summary: "一句话引子……"
 
 更多章节……
 
-<tongji/>              ← 旧文章偶有，新文章已省略
+<tongji/>              ← 旧文章开头已放过一次，这里不重复
 
 <comment/>             ← 必加：评论组件（Giscus）
 
@@ -114,6 +127,8 @@ summary: "一句话引子……"
   ...
 </style>
 ```
+
+> 2026 年后的新文章普遍省略 `<!-- more -->`，`<tongji/>` 与 `<comment/>` 直接放在文末相邻两行，开头不再放 `<tongji/>`。
 
 ### 图片
 - 本地：`![alt](/images/<file>.webp)`，文件存于 `docs/.vuepress/public/images/`
