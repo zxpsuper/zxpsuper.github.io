@@ -2,7 +2,7 @@
 title: 给抖音视频创建封面
 date: 2026-11-30
 tags: [工具, 视频封面]
-summary: "做抖音最烦的不是剪视频，是封面：手机上现成的模板要么收费要么丑。干脆在文章里塞了个封面生成器——上传 / 随机 / 贴链接选背景，加蒙版、加文案、加头像，一键同时导出 4:3 和 3:4 两张，还带几套预设样式~"
+summary: "做抖音最烦的不是剪视频，是封面：手机上现成的模板要么收费要么丑。干脆在文章里塞了个封面生成器——上传 / 随机 / 贴链接选背景，拖一拖就能调取景，蒙版、文案、头像随便改，Logo 能摆四角、颜色自己挑，一键同时导出 4:3 和 3:4 两张，八套预设总有一款能看~"
 ---
 
 每次发抖音，视频剪完还要回去做封面。
@@ -15,12 +15,21 @@ summary: "做抖音最烦的不是剪视频，是封面：手机上现成的模�
 
 <div class="dc">
   <div class="dc-stage">
-    <canvas ref="canvas" class="dc-canvas"></canvas>
+    <canvas
+      ref="canvas"
+      class="dc-canvas"
+      :class="{ 'is-dragging': dragging }"
+      @pointerdown="startDrag"
+      @pointermove="onDrag"
+      @pointerup="endDrag"
+      @pointercancel="endDrag"
+      @dblclick="resetPan"
+    ></canvas>
     <div class="dc-ratio">
       <button :class="{ 'is-on': ratio === 'portrait' }" @click="setRatio('portrait')">3:4 竖版</button>
       <button :class="{ 'is-on': ratio === 'landscape' }" @click="setRatio('landscape')">4:3 横版</button>
     </div>
-    <p class="dc-tip dc-tip-center">预览即成品，导出为 1080 宽 PNG</p>
+    <p class="dc-tip dc-tip-center">拖动预览调整取景 · 双击归位 · 导出高清 PNG</p>
   </div>
   <div class="dc-side">
     <section class="dc-block">
@@ -45,13 +54,29 @@ summary: "做抖音最烦的不是剪视频，是封面：手机上现成的模�
       <label class="dc-label">英文副标题<input v-model="form.subtitle" class="dc-input" /></label>
     </section>
     <section class="dc-block">
-      <h4><span>3</span>作者头像</h4>
+      <h4><span>3</span>作者与 Logo</h4>
       <div class="dc-row dc-row-avatar">
         <img v-if="avatarSrc" :src="avatarSrc" class="dc-avatar" alt="avatar" />
         <button class="dc-btn" @click="pickAvatar">上传头像</button>
         <label class="dc-check"><input v-model="showAvatar" type="checkbox" /> 显示头像</label>
       </div>
       <label class="dc-label">账号名称<input v-model="form.name" class="dc-input" placeholder="@你的抖音号，留空则不显示" /></label>
+      <div class="dc-sub">显示位置</div>
+      <div class="dc-pos">
+        <button
+          v-for="item in positions"
+          :key="item.id"
+          :class="{ 'is-on': logoPos === item.id }"
+          @click="logoPos = item.id"
+        >{{ item.name }}</button>
+      </div>
+      <div class="dc-row dc-row-color">
+        <label class="dc-color">
+          <input type="color" :value="logoColorValue" @input="logoColor = $event.target.value" />
+          <span>名字颜色</span>
+        </label>
+        <button class="dc-btn dc-btn-mini" @click="logoColor = ''">跟随预设</button>
+      </div>
       <input ref="avatarFile" type="file" accept="image/*" hidden @change="onAvatarFile" />
     </section>
     <section class="dc-block">
@@ -120,10 +145,10 @@ summary: "做抖音最烦的不是剪视频，是封面：手机上现成的模�
 
 ## 怎么用
 
-1. **背景**：手机相册里的图直接「上传图片」；不想找图就点「随机来一张」，从 picsum 图库里抽；点「每日一图」还能从 Bing 壁纸里挑（打开页面时默认就是最近一期的那张）；也可以把网上的图片链接贴进去。
+1. **背景**：手机相册里的图直接「上传图片」；不想找图就点「随机来一张」，从 picsum 图库里抽；点「每日一图」还能从 Bing 壁纸里挑（打开页面时默认就是最近一期的那张）；也可以把网上的图片链接贴进去。载入后在预览图上按住拖动，就能改背景的取景范围，双击画面归位。
 2. **文案**：四行分别是系列名、进度、主标题、英文副标题，留空就不画，长标题会自动缩小。
-3. **头像和名字**：默认用我的头像，换成自己的就行；下面的「账号名称」会显示在头像右侧，留空则不显示，名字太长会自动压缩。
-4. **样式**：五套预设在蒙版、字体和配色上各不相同，点一下立刻换；默认的水墨侠影就是开头那张参考图。
+3. **头像和名字**：默认用我的头像，换成自己的就行；「显示位置」可以选左上 / 右上 / 左下 / 右下，默认左下；下面的「账号名称」会显示在头像旁边，留空则不显示，名字太长会自动压缩；名字颜色默认跟着预设走，点色块能自己改，想变回去点「跟随预设」。
+4. **样式**：八套预设在蒙版、字体和配色上各不相同，点一下立刻换；默认的水墨侠影就是开头那张参考图。
 5. **导出**：竖版 810×1080，横版 1080×810，都是 PNG。
 
 ## 为什么两张分开导
@@ -136,15 +161,17 @@ summary: "做抖音最烦的不是剪视频，是封面：手机上现成的模�
 
 ## 几个实现上的坑
 
-**Canvas 没有字距**。CSS 的 `letter-spacing` 在 canvas 里不存在，只能一个字一个字画：先全部量一遍宽度，再算出起始 x，逐字 `fillText`。标题那种夸张的字距就是这么做出来的。
+**Canvas 没有字距**。CSS 的 \`letter-spacing\` 在 canvas 里不存在，只能一个字一个字画：先全部量一遍宽度，再算出起始 x，逐字 \`fillText\`。标题那种夸张的字距就是这么做出来的。
 
-**背景要等比铺满**。`drawImage` 直接拉伸会变形，所以按 cover 的思路先算源图的裁剪区，裁一块和目标比例一致的再画。
+**背景要等比铺满**。\`drawImage\` 直接拉伸会变形，所以按 cover 的思路先算出绘制尺寸，居中之后再叠加拖动偏移。
 
-**字体可能还没加载**。自定义中文字体是异步的，首次绘制会用 fallback，等 `document.fonts.ready` 之后再重画一次才准。
+**拖动记的是比例，不是像素**。存的是「图比画布多出来的那部分用掉了百分之几」，所以 3:4 拖好的取景，切到 4:3 也不会突然跑偏；某个方向上图没有余量时，那个方向就锁住不动。
 
-**跨域图会污染画布**。远程图片加载时带了 `crossOrigin="anonymous"`，但对方不返回 CORS 头的话，`toDataURL` 会直接抛错——这种情况下只能下载图再用「上传图片」。
+**字体可能还没加载**。自定义中文字体是异步的，首次绘制会用 fallback，等 \`document.fonts.ready\` 之后再重画一次才准。
 
-**同时下载两张会被拦**。连续触发两次 `a.click()`，Chrome 只放行第一张，所以「两张一起」中间隔了 400ms，仍然可能被拦，需要点允许。
+**跨域图会污染画布**。远程图片加载时带了 \`crossOrigin="anonymous"\`，但对方不返回 CORS 头的话，\`toDataURL\` 会直接抛错——这种情况下只能下载图再用「上传图片」。
+
+**同时下载两张会被拦**。连续触发两次 \`a.click()\`，Chrome 只放行第一张，所以「两张一起」中间隔了 400ms，仍然可能被拦，需要点允许。
 
 <tongji/>
 
@@ -241,7 +268,7 @@ const PRESETS = [
     align: 'center',
     divider: true,
     dividerWidth: 0.44,
-    overlay: { type: 'wash', alpha: 0.2 },
+    overlay: { type: 'wash', alpha: 0.24, tint: 'rgba(255, 252, 246, 0.28)' },
     shadow: '',
     avatarBorder: 'rgba(58, 53, 46, 0.14)',
     avatarBg: '#ffffff',
@@ -249,12 +276,12 @@ const PRESETS = [
   },
   {
     id: 'duotone',
-    name: '蓝调双色',
-    hint: '冷调叠色 · 电影感',
-    swatch: 'linear-gradient(135deg, #16233f 0%, #6d8ecb 100%)',
+    name: '冷调电影',
+    hint: '蓝调调色 · 电影感',
+    swatch: 'linear-gradient(135deg, #1b2f5e 0%, #7ba0d8 100%)',
     color: '#f2f6ff',
-    subColor: 'rgba(242, 246, 255, 0.7)',
-    accent: 'rgba(170, 196, 255, 0.55)',
+    subColor: 'rgba(226, 236, 255, 0.7)',
+    accent: 'rgba(170, 196, 255, 0.6)',
     font: "'PingFang SC', 'Microsoft YaHei', sans-serif",
     subFont: 'italic {size}px Georgia, "Times New Roman", serif',
     titleWeight: 700,
@@ -264,11 +291,80 @@ const PRESETS = [
     align: 'center',
     divider: true,
     dividerWidth: 0.28,
-    overlay: { type: 'duotone', alpha: 0.7 },
+    overlay: { type: 'colorGrade', from: 'rgba(92, 134, 206, 1)', to: 'rgba(30, 52, 108, 1)', alpha: 0.7 },
     shadow: 'rgba(8, 16, 38, 0.55)',
     avatarBorder: 'rgba(180, 205, 255, 0.9)',
     avatarBg: 'rgba(12, 20, 40, 0.6)',
     zone: [0.32, 0.79],
+  },
+  {
+    id: 'film',
+    name: '暖橘胶片',
+    hint: '暖调胶片 · 居中',
+    swatch: 'linear-gradient(135deg, #2b1a12 0%, #e08b46 100%)',
+    color: '#fff3e2',
+    subColor: 'rgba(255, 243, 226, 0.68)',
+    accent: 'rgba(255, 214, 170, 0.62)',
+    font: "'PingFang SC', 'Microsoft YaHei', sans-serif",
+    subFont: 'italic {size}px Georgia, "Times New Roman", serif',
+    titleWeight: 700,
+    letter: 0.3,
+    titleLetter: 0.05,
+    titleSize: 0.15,
+    align: 'center',
+    divider: true,
+    dividerWidth: 0.3,
+    overlay: { type: 'warm', from: 'rgba(122, 68, 30, 1)', to: 'rgba(26, 14, 8, 1)', alpha: 0.55 },
+    shadow: 'rgba(40, 18, 6, 0.5)',
+    avatarBorder: 'rgba(255, 220, 180, 0.9)',
+    avatarBg: 'rgba(40, 24, 14, 0.55)',
+    zone: [0.34, 0.78],
+  },
+  {
+    id: 'gold',
+    name: '黑金锐字',
+    hint: '黑场压暗 · 金字',
+    swatch: 'linear-gradient(135deg, #0c0c0c 0%, #c9a227 100%)',
+    color: '#f2d79b',
+    subColor: 'rgba(242, 215, 155, 0.62)',
+    accent: 'rgba(201, 162, 39, 0.85)',
+    font: "'Songti SC', 'STSong', 'SimSun', serif",
+    subFont: 'italic {size}px "Times New Roman", Georgia, serif',
+    titleWeight: 700,
+    letter: 0.24,
+    titleLetter: 0.08,
+    titleSize: 0.155,
+    align: 'center',
+    divider: true,
+    dividerWidth: 0.22,
+    overlay: { type: 'bottom', alpha: 0.96 },
+    shadow: 'rgba(0, 0, 0, 0.75)',
+    avatarBorder: 'rgba(201, 162, 39, 0.95)',
+    avatarBg: 'rgba(12, 12, 12, 0.7)',
+    zone: [0.4, 0.78],
+  },
+  {
+    id: 'mint',
+    name: '晨雾青绿',
+    hint: '清透薄雾 · 居中',
+    swatch: 'linear-gradient(135deg, #f2f7f1 0%, #b7d3c2 100%)',
+    color: '#1f3a32',
+    subColor: 'rgba(31, 58, 50, 0.62)',
+    accent: 'rgba(31, 58, 50, 0.25)',
+    font: "'PingFang SC', 'Microsoft YaHei', sans-serif",
+    subFont: 'italic {size}px Georgia, "Times New Roman", serif',
+    titleWeight: 700,
+    letter: 0.32,
+    titleLetter: 0.05,
+    titleSize: 0.145,
+    align: 'center',
+    divider: true,
+    dividerWidth: 0.4,
+    overlay: { type: 'wash', alpha: 0.26, tint: 'rgba(236, 246, 240, 0.32)' },
+    shadow: '',
+    avatarBorder: 'rgba(31, 58, 50, 0.16)',
+    avatarBg: '#ffffff',
+    zone: [0.36, 0.79],
   },
 ]
 const RANDOM_POOL = [
@@ -280,6 +376,10 @@ const RANDOM_POOL = [
 const DAILY_API = 'https://bing.liushen.fun/picture/index.json'
 const DAILY_HOST = 'https://bing.liushen.fun'
 
+function clamp(v, min, max) {
+  return Math.min(max, Math.max(min, v))
+}
+
 function loadImage(src) {
   return new Promise(function (resolve, reject) {
     const img = new Image()
@@ -290,21 +390,15 @@ function loadImage(src) {
   })
 }
 
-function drawCover(ctx, img, x, y, w, h) {
-  const imgRatio = img.width / img.height
-  const boxRatio = w / h
-  let sx = 0
-  let sy = 0
-  let sw = img.width
-  let sh = img.height
-  if (imgRatio > boxRatio) {
-    sw = img.height * boxRatio
-    sx = (img.width - sw) / 2
-  } else {
-    sh = img.width / boxRatio
-    sy = (img.height - sh) / 2
-  }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h)
+function drawCover(ctx, img, x, y, w, h, panX, panY) {
+  const scale = Math.max(w / img.width, h / img.height)
+  const dw = img.width * scale
+  const dh = img.height * scale
+  const extraX = dw - w
+  const extraY = dh - h
+  const dx = x - extraX / 2 + (panX || 0) * (extraX / 2)
+  const dy = y - extraY / 2 + (panY || 0) * (extraY / 2)
+  ctx.drawImage(img, dx, dy, dw, dh)
 }
 
 function drawSpacedRow(ctx, row, x, y, align, maxWidth, base) {
@@ -351,6 +445,17 @@ export default {
       dailyList: [],
       dailyPick: -1,
       loading: false,
+      positions: [
+        { id: 'tl', name: '左上' },
+        { id: 'tr', name: '右上' },
+        { id: 'bl', name: '左下' },
+        { id: 'br', name: '右下' },
+      ],
+      logoPos: 'bl',
+      logoColor: '',
+      dragging: false,
+      dragLast: { x: 0, y: 0 },
+      pan: { x: 0, y: 0 },
       form: {
         series: '小皮咖抖音封面系列教程',
         day: '第 1 期',
@@ -364,6 +469,8 @@ export default {
     ratio() { this.sizeCanvas() },
     presetId() { this.paintPreview() },
     showAvatar() { this.paintPreview() },
+    logoPos() { this.paintPreview() },
+    logoColor() { this.paintPreview() },
     form: {
       deep: true,
       handler() { this.paintPreview() },
@@ -392,6 +499,12 @@ export default {
       const item = this.dailyList[this.dailyPick]
       return item ? item.copyright : ''
     },
+    presetColor() {
+      return this.currentPreset().color
+    },
+    logoColorValue() {
+      return this.logoColor || this.presetColor
+    },
   },
   methods: {
     setRatio(key) {
@@ -399,6 +512,51 @@ export default {
     },
     currentPreset() {
       return this.presets.filter((p) => p.id === this.presetId)[0] || this.presets[0]
+    },
+    bgMetrics() {
+      const canvas = this.$refs.canvas
+      const img = this.bgImage
+      if (!canvas || !canvas.width || !img) return { extraX: 0, extraY: 0 }
+      const scale = Math.max(canvas.width / img.width, canvas.height / img.height)
+      return {
+        extraX: Math.max(0, img.width * scale - canvas.width),
+        extraY: Math.max(0, img.height * scale - canvas.height),
+      }
+    },
+    startDrag(event) {
+      if (!this.bgImage || (event.button !== undefined && event.button !== 0)) return
+      this.dragging = true
+      this.dragLast = { x: event.clientX, y: event.clientY }
+      if (event.currentTarget && event.currentTarget.setPointerCapture) {
+        try { event.currentTarget.setPointerCapture(event.pointerId) } catch (err) {}
+      }
+    },
+    onDrag(event) {
+      if (!this.dragging || !this.bgImage) return
+      const canvas = this.$refs.canvas
+      if (!canvas) return
+      const rect = canvas.getBoundingClientRect()
+      if (!rect.width) return
+      const k = canvas.width / rect.width
+      const info = this.bgMetrics()
+      const dx = (event.clientX - this.dragLast.x) * k
+      const dy = (event.clientY - this.dragLast.y) * k
+      this.dragLast = { x: event.clientX, y: event.clientY }
+      this.pan = {
+        x: info.extraX > 0 ? clamp(this.pan.x + (dx * 2) / info.extraX, -1, 1) : this.pan.x,
+        y: info.extraY > 0 ? clamp(this.pan.y + (dy * 2) / info.extraY, -1, 1) : this.pan.y,
+      }
+      this.paintPreview()
+    },
+    endDrag(event) {
+      this.dragging = false
+      if (event && event.currentTarget && event.currentTarget.releasePointerCapture) {
+        try { event.currentTarget.releasePointerCapture(event.pointerId) } catch (err) {}
+      }
+    },
+    resetPan() {
+      this.pan = { x: 0, y: 0 }
+      this.paintPreview()
     },
     pickBg() {
       this.$refs.bgFile.click()
@@ -498,6 +656,7 @@ export default {
         .then(function (img) {
           self.bgImage = img
           self.loading = false
+          self.pan = { x: 0, y: 0 }
           self.paintPreview()
         })
         .catch(function () {
@@ -539,7 +698,7 @@ export default {
       ctx.clearRect(0, 0, W, H)
       ctx.fillStyle = '#101417'
       ctx.fillRect(0, 0, W, H)
-      if (this.bgImage) drawCover(ctx, this.bgImage, 0, 0, W, H)
+      if (this.bgImage) drawCover(ctx, this.bgImage, 0, 0, W, H, this.pan.x, this.pan.y)
 
       this.paintOverlay(ctx, W, H, preset)
       this.paintText(ctx, W, H, preset, base)
@@ -588,19 +747,42 @@ export default {
         return
       }
 
-      if (overlay.type === 'duotone') {
+      if (overlay.type === 'colorGrade') {
         ctx.save()
-        ctx.globalCompositeOperation = 'multiply'
+        ctx.globalCompositeOperation = 'color'
         grad = ctx.createLinearGradient(0, 0, 0, H)
-        grad.addColorStop(0, 'rgba(36, 62, 132, ' + overlay.alpha + ')')
-        grad.addColorStop(1, 'rgba(8, 16, 44, ' + overlay.alpha + ')')
+        grad.addColorStop(0, overlay.from)
+        grad.addColorStop(1, overlay.to)
         ctx.fillStyle = grad
         ctx.fillRect(0, 0, W, H)
         ctx.restore()
+        grad = ctx.createLinearGradient(0, H * 0.4, 0, H)
+        grad.addColorStop(0, 'rgba(8, 14, 32, 0)')
+        grad.addColorStop(1, 'rgba(8, 14, 32, ' + overlay.alpha + ')')
+        ctx.fillStyle = grad
+        ctx.fillRect(0, H * 0.3, W, H * 0.7)
         return
       }
 
-      ctx.fillStyle = 'rgba(255, 252, 246, ' + overlay.alpha + ')'
+      if (overlay.type === 'warm') {
+        ctx.save()
+        ctx.globalCompositeOperation = 'color'
+        grad = ctx.createLinearGradient(0, 0, 0, H)
+        grad.addColorStop(0, overlay.from)
+        grad.addColorStop(1, overlay.to)
+        ctx.fillStyle = grad
+        ctx.fillRect(0, 0, W, H)
+        ctx.restore()
+        grad = ctx.createLinearGradient(0, 0, 0, H)
+        grad.addColorStop(0, 'rgba(30, 14, 4, 0.3)')
+        grad.addColorStop(0.5, 'rgba(30, 14, 4, 0.04)')
+        grad.addColorStop(1, 'rgba(30, 14, 4, ' + overlay.alpha + ')')
+        ctx.fillStyle = grad
+        ctx.fillRect(0, 0, W, H)
+        return
+      }
+
+      ctx.fillStyle = overlay.tint || 'rgba(255, 252, 246, ' + overlay.alpha + ')'
       ctx.fillRect(0, 0, W, H)
       grad = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.82)
       grad.addColorStop(0, 'rgba(255, 255, 255, 0)')
@@ -640,11 +822,17 @@ export default {
       total += gap * (rows.length - 1)
 
       const zoneCenter = H * (preset.zone[0] + preset.zone[1]) / 2
+      const logoTop = this.logoPos === 'tl' || this.logoPos === 'tr'
       let y = zoneCenter - total / 2
-      // 别压到左下角的头像和名字
-      const bottomLimit = H * 0.77 - total
-      if (y > bottomLimit) y = bottomLimit
+      // 别压到角落的头像和名字
+      if (logoTop) {
+        if (y < H * 0.22) y = H * 0.22
+      } else {
+        const bottomLimit = H * 0.76 - total
+        if (y > bottomLimit) y = bottomLimit
+      }
       if (y < H * 0.04) y = H * 0.04
+      if (y + total > H * 0.96) y = H * 0.96 - total
 
       ctx.save()
       if (preset.shadow) {
@@ -681,9 +869,11 @@ export default {
 
       const radius = base * 0.1
       const pad = base * 0.038
-      const cy = H - radius - pad
-      const left = W * 0.06
-      const cx = left + radius
+      const margin = W * 0.06
+      const onLeft = this.logoPos === 'tl' || this.logoPos === 'bl'
+      const onTop = this.logoPos === 'tl' || this.logoPos === 'tr'
+      const cx = onLeft ? margin + radius : W - margin - radius
+      const cy = onTop ? radius + pad : H - radius - pad
 
       if (hasAvatar) {
         ctx.save()
@@ -705,17 +895,18 @@ export default {
       }
 
       if (!name) return
-      const nameX = hasAvatar ? cx + radius + base * 0.028 : left
-      const maxWidth = W * 0.94 - nameX
+      const gap = base * 0.028
+      const nameX = onLeft ? cx + radius + gap : cx - radius - gap
+      const maxWidth = onLeft ? W * 0.94 - nameX : nameX - W * 0.06
       ctx.save()
       if (preset.shadow) {
         ctx.shadowColor = preset.shadow
         ctx.shadowBlur = base * 0.018
         ctx.shadowOffsetY = base * 0.003
       }
-      ctx.fillStyle = preset.color
+      ctx.fillStyle = this.logoColor || preset.color
       ctx.font = '600 ' + Math.round(radius * 0.56) + 'px ' + preset.font
-      ctx.textAlign = 'left'
+      ctx.textAlign = onLeft ? 'left' : 'right'
       ctx.textBaseline = 'middle'
       ctx.fillText(name, nameX, cy, maxWidth)
       ctx.restore()
@@ -781,6 +972,13 @@ export default {
   border-radius: 8px;
   background: #101417;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.16);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dc-canvas.is-dragging {
+  cursor: grabbing;
 }
 .dc-ratio {
   display: flex;
@@ -859,6 +1057,10 @@ export default {
 .dc-btn:hover {
   background: #e2efeb;
 }
+.dc-btn-mini {
+  padding: 6px 12px;
+  font-size: 12px;
+}
 .dc-btn-main {
   width: 100%;
   margin-bottom: 8px;
@@ -925,6 +1127,56 @@ export default {
   gap: 5px;
   font-size: 13px;
   color: #5c5a52;
+  cursor: pointer;
+}
+.dc-sub {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  color: #8a8577;
+}
+.dc-pos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 220px;
+  margin-bottom: 10px;
+}
+.dc-pos button {
+  padding: 7px 0;
+  font-size: 12px;
+  color: #5c5a52;
+  background: #fbfaf7;
+  border: 1px solid #e7e1d4;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.dc-pos button.is-on {
+  color: #fff;
+  background: #2f6f68;
+  border-color: #2f6f68;
+}
+.dc-row-color {
+  align-items: center;
+}
+.dc-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  font-size: 12px;
+  color: #5c5a52;
+  background: #fbfaf7;
+  border: 1px solid #e2dccd;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.dc-color input[type='color'] {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: none;
   cursor: pointer;
 }
 .dc-presets {
